@@ -97,6 +97,15 @@ install_github() {
   read -r url digest <<<"$(jq -r --arg p "$pattern" '[.[] | select(.draft or .prerelease | not) | .assets[]
     | select(.name | test($p; "i"))][0] | "\(.browser_download_url) \(.digest // "")"' <<<"$json")"
   [ -n "$url" ] && [ "$url" != null ] || { echo "$tool : fichier introuvable dans les releases" >&2; return 1; }
+  if [ -z "$digest" ]; then
+    local sums sum
+    sums=$(jq -r --arg u "$url" '[.[] | select(any(.assets[]; .browser_download_url == $u))][0].assets
+      | [.[] | select(.name | test("checksums"; "i"))][0].browser_download_url // ""' <<<"$json")
+    if [ -n "$sums" ]; then
+      sum=$(curl -fsSL --retry 3 "$sums" | awk -v f="${url##*/}" '$2==f || $2=="*"f {print $1; exit}')
+      [ -z "$sum" ] || digest="sha256:$sum"
+    fi
+  fi
   tmp=$(mktemp -d); file="$tmp/${url##*/}"
   curl -fsSL --retry 3 "$url" -o "$file"
   if [[ $digest == sha256:* ]]; then

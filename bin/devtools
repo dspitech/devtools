@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -eo pipefail
-VERSION=1.0.1
+VERSION=1.0.2
 HERE=$(dirname "$(readlink -f "$0")")
 LIB="$HERE/../lib"
 [ -f "$LIB/catalog.sh" ] || LIB=/usr/share/devtools
@@ -89,6 +89,9 @@ cmd_install() {
     found=$(catalog | awk -F'|' -v t="$name" '$2==t')
     [ -n "$found" ] || { echo "Outil inconnu : $name" >&2; return 1; }
     case $found in *"|prevu|"*) echo "$name : pas encore automatisé" >&2; return 1 ;; esac
+    if [ "$name" = radare2 ] && grep -q 'VERSION_ID="22.04"' /etc/os-release; then
+      echo "radare2 : absent des dépôts d'Ubuntu 22.04, ignoré" >&2; continue
+    fi
     rows+=("$found")
   done
   [ ${#rows[@]} -gt 0 ] || { echo "Rien à installer" >&2; return 1; }

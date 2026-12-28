@@ -14,8 +14,7 @@ conteneurs  repo   docker:docker compose:docker buildx:docker
 conteneurs  apt    podman
 conteneurs  github lazydocker dive
 kubernetes  repo   kubectl:kubernetes kubeadm:kubernetes helm:helm
-kubernetes  apt    kubectx
-kubernetes  github k9s kind kustomize kubeconform popeye stern
+kubernetes  github kubectx kubens k9s kind kustomize kubeconform popeye stern
 iac         repo   terraform:hashicorp packer:hashicorp vagrant:hashicorp
 iac         pipx   ansible ansible-lint
 iac         github terragrunt tflint terraform-docs
@@ -49,6 +48,8 @@ github_spec() {
     lazydocker)     echo 'jesseduffield/lazydocker _linux_x86_64\.tar\.gz$' ;;
     lazygit)        echo 'jesseduffield/lazygit _linux_x86_64\.tar\.gz$' ;;
     dive)           echo 'wagoodman/dive _linux_amd64\.tar\.gz$' ;;
+    kubectx)        echo 'ahmetb/kubectx ^kubectx_.*_linux_x86_64\.tar\.gz$' ;;
+    kubens)         echo 'ahmetb/kubectx ^kubens_.*_linux_x86_64\.tar\.gz$' ;;
     k9s)            echo 'derailed/k9s ^k9s_linux_amd64\.tar\.gz$' ;;
     popeye)         echo 'derailed/popeye ^popeye_linux_amd64\.tar\.gz$' ;;
     kind)           echo 'kubernetes-sigs/kind ^kind-linux-amd64$' ;;
