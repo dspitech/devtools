@@ -80,7 +80,7 @@ install_pipx() {
   local extra=()
   case $1 in ansible|jupyterlab) extra=(--include-deps) ;; esac
   apt_add pipx
-  run env PIPX_HOME=/opt/pipx PIPX_BIN_DIR=/usr/local/bin pipx install "${extra[@]}" "$1"
+  run env PIPX_HOME=/opt/pipx PIPX_BIN_DIR=/usr/local/bin pipx install --force "${extra[@]}" "$1"
 }
 
 BIN_DIR=${DEVTOOLS_BIN:-/usr/local/bin}

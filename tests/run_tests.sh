@@ -33,4 +33,5 @@ curl() { printf '%s\n' "$*" >"$tmp/args"; cat >"$tmp/stdin"; }
 GITHUB_TOKEN=secret_123 github_api rate_limit
 if grep -q secret_123 "$tmp/args" || ! grep -q secret_123 "$tmp/stdin"; then echo "KO  transmission du jeton"; fail=1; else echo "OK  jeton hors des arguments"; fi
 if GITHUB_TOKEN='x"; url="y' github_token >/dev/null 2>&1; then echo "KO  jeton malformé accepté"; fail=1; else echo "OK  jeton malformé refusé"; fi
+if GITHUB_TOKEN='ghs_1_ab.cd-ef' github_token >/dev/null 2>&1; then echo "OK  jeton GitHub Actions accepté"; else echo "KO  jeton GitHub Actions refusé"; fail=1; fi
 exit $fail
