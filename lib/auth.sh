@@ -4,7 +4,7 @@ TOKEN_FILE=${XDG_CONFIG_HOME:-$HOME/.config}/devtools/token
 github_token() {
   local t=${GITHUB_TOKEN:-${GH_TOKEN:-}}
   if [ -z "$t" ] && [ -r "$TOKEN_FILE" ]; then t=$(<"$TOKEN_FILE"); fi
-  [[ $t =~ ^[A-Za-z0-9_]*$ ]] || { echo "Jeton GitHub au format invalide" >&2; return 1; }
+  [[ $t =~ ^[A-Za-z0-9._-]*$ ]] || { echo "Jeton GitHub au format invalide" >&2; return 1; }
   printf '%s' "$t"
 }
 
