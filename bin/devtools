@@ -1,0 +1,149 @@
+#!/usr/bin/env bash
+set -eo pipefail
+VERSION=1.0.0
+HERE=$(dirname "$(readlink -f "$0")")
+LIB="$HERE/../lib"
+[ -f "$LIB/catalog.sh" ] || LIB=/usr/share/devtools
+. "$LIB/catalog.sh"
+. "$LIB/install.sh"
+. "$LIB/profiles.sh"
+. "$LIB/report.sh"
+. "$LIB/auth.sh"
+. "$LIB/system.sh"
+
+usage() {
+  cat <<TXT
+devtools $VERSION
+  devtools setup                       choisir un profil puis installer
+  devtools install --profile <profil>  installer un profil sans menu
+  devtools install <outil...>          installer des outils précis
+  devtools list [categorie]            lister les outils
+  devtools profiles                    lister les profils
+  devtools auth login|status|logout    gérer le jeton GitHub
+  devtools doctor                      vérifier la machine avant installation
+  devtools report [--json]             relire le dernier rapport
+  options : --dry-run (simulation), -y (sans confirmation),
+            --upgrade (réinstaller les outils présents), -v (détails)
+  codes de sortie : 0 succès, 1 échec d'au moins un outil, 2 erreur d'usage
+TXT
+}
+
+cmd_list() {
+  local cat tool method arg last=""
+  while IFS='|' read -r cat tool method arg; do
+    [ -z "${1:-}" ] || [ "$1" = "$cat" ] || continue
+    [ "$cat" = "$last" ] || { printf '\n[%s]\n' "$cat"; last=$cat; }
+    printf '  %s\n' "$tool"
+  done < <(catalog)
+}
+
+cmd_profiles() { local p; for p in $PROFILES; do printf '  %-14s %s\n' "$p" "$(profile_label "$p")"; done; }
+
+cmd_setup() {
+  local i=0 p choice list
+  read -r -a list <<<"$PROFILES"
+  echo; echo "Quel est votre profil ?"; echo
+  for p in "${list[@]}"; do i=$((i+1)); printf '  %d) %s\n' "$i" "$(profile_label "$p")"; done
+  echo
+  while true; do
+    read -r -p "Votre choix [1-$i] (q pour quitter) : " choice || return 1
+    [ "$choice" = q ] && return 0
+    if [[ $choice =~ ^[1-9]$ ]] && [ "$choice" -le "$i" ]; then break; fi
+    echo "Choix invalide."
+  done
+  cmd_install --profile "${list[$((choice-1))]}" "$@"
+}
+
+install_one() {
+  local cat tool method arg
+  IFS='|' read -r cat tool method arg <<<"$1"
+  case $method in
+    apt)    apt_add "$arg" ;;
+    repo)   install_repo "$tool" "$arg" ;;
+    pipx)   install_pipx "$tool" ;;
+    github) [ "$tool" != naabu ] || apt_add libpcap0.8
+            install_github "$tool" ;;
+    script) "install_$arg" ;;
+  esac
+}
+
+cmd_install() {
+  local yes=0 upgrade=0 verbose=0 failed=0 profile="" wanted=() rows=() results=() row name found answer rc start
+  while [ $# -gt 0 ]; do
+    case $1 in
+      --dry-run) DRY_RUN=1 ;;
+      -y) yes=1 ;;
+      --upgrade) upgrade=1 ;;
+      -v) verbose=1 ;;
+      --profile) profile=${2:?"nom de profil manquant"}; shift ;;
+      -*) echo "Option inconnue : $1" >&2; return 2 ;;
+      *) wanted+=("$1") ;;
+    esac
+    shift
+  done
+  if [ -n "$profile" ]; then
+    found=$(profile_tools "$profile") || { echo "Profil inconnu : $profile" >&2; return 1; }
+    mapfile -t -O "${#wanted[@]}" wanted <<<"$found"
+  fi
+  for name in "${wanted[@]}"; do
+    found=$(catalog | awk -F'|' -v t="$name" '$2==t')
+    [ -n "$found" ] || { echo "Outil inconnu : $name" >&2; return 1; }
+    case $found in *"|prevu|"*) echo "$name : pas encore automatisé" >&2; return 1 ;; esac
+    rows+=("$found")
+  done
+  [ ${#rows[@]} -gt 0 ] || { echo "Rien à installer" >&2; return 1; }
+
+  echo; echo "${#rows[@]} outils à installer :"
+  printf '%s\n' "${rows[@]}" | cut -d'|' -f2 | tr '\n' ' ' | fold -s -w 76; echo
+  if [ "$yes" = 0 ] && [ "$DRY_RUN" = 0 ]; then
+    read -r -p "Continuer ? [o/N] " answer
+    [[ $answer == [oOyY]* ]] || return 0
+  fi
+  if [ "$DRY_RUN" = 1 ]; then
+    for row in "${rows[@]}"; do install_one "$row"; done
+    return 0
+  fi
+  preflight || return 1
+  acquire_lock || return 1
+  if [ "$yes" = 0 ] && [ -z "$(github_token)" ] && [[ "${rows[*]}" == *'|github|'* ]]; then
+    read -r -p "Aucun jeton GitHub (60 requêtes par heure). En configurer un ? [o/N] " answer
+    if [[ $answer == [oOyY]* ]]; then auth_login || echo "Poursuite sans jeton"; fi
+  fi
+  start_log
+  [ "$(id -u)" -eq 0 ] || sudo -v
+  echo "Journal : $LOG_FILE"
+  apt_refresh >>"$LOG_FILE" 2>&1 || echo "Attention : apt update a signalé des erreurs (voir le journal)" >&2
+
+  local n=0
+  for row in "${rows[@]}"; do
+    n=$((n+1)); name=$(cut -d'|' -f2 <<<"$row")
+    printf '[%d/%d] %-20s ' "$n" "${#rows[@]}" "$name"
+    if [ "$upgrade" = 0 ] && is_installed "$row"; then
+      echo "déjà présent"; results+=("$row|present"); continue
+    fi
+    start=$SECONDS
+    echo "=== $name ===" >>"$LOG_FILE"
+    set +e
+    if [ "$verbose" = 1 ]; then ( set -eo pipefail; install_one "$row" ) 2>&1 | tee -a "$LOG_FILE"; rc=${PIPESTATUS[0]}
+    else ( set -e; install_one "$row" ) >>"$LOG_FILE" 2>&1; rc=$?; fi
+    set -e
+    if [ "$rc" = 0 ]; then echo "OK ($((SECONDS-start)) s)"
+    else echo "ECHEC"; tail -n 3 "$LOG_FILE" | sed 's/^/      /'; failed=1; fi
+    results+=("$row|$rc")
+  done
+  report "${profile:-selection}" "${results[@]}"
+  return "$failed"
+}
+
+case ${1:-help} in
+  setup) shift; cmd_setup "$@" ;;
+  profiles) cmd_profiles ;;
+  auth) shift; cmd_auth "$@" ;;
+  doctor) cmd_doctor ;;
+  report) shift; cmd_report "${1:-}" ;;
+  list) shift; cmd_list "${1:-}" ;;
+  install) shift; cmd_install "$@" ;;
+  version) echo "$VERSION" ;;
+  help|-h|--help) usage ;;
+  *) usage >&2; exit 2 ;;
+esac

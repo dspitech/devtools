@@ -1,0 +1,8 @@
+Package: devtools
+Version: @VERSION@
+Architecture: all
+Maintainer: dspitech 
+Depends: bash, apt, curl, gnupg, ca-certificates, sudo, jq, unzip, bzip2, util-linux
+Section: admin
+Priority: optional
+Description: Installateur d'outils DevOps pour Ubuntu

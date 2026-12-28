@@ -1,0 +1,11 @@
+_devtools() {
+  local cur=${COMP_WORDS[COMP_CWORD]} prev=${COMP_WORDS[COMP_CWORD-1]} words
+  case $prev in
+    --profile) words="developpeur fullstack devops dataops cybersecurite reseau complet" ;;
+    auth) words="login status logout" ;;
+    install) words="--profile --dry-run --upgrade -y -v" ;;
+    *) words="setup install list profiles auth doctor report version help" ;;
+  esac
+  mapfile -t COMPREPLY < <(compgen -W "$words" -- "$cur")
+}
+complete -F _devtools devtools
